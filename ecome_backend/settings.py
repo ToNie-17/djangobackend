@@ -9,12 +9,31 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-3!kb!@8d6k!z0c3vbm%c9jle)l*xh0d5&mnhfp73o4+l@!70p3"
+SECRET_KEY = os.getenv(
+    "DJANGO_SECRET_KEY",
+    "django-insecure-3!kb!@8d6k!z0c3vbm%c9jle)l*xh0d5&mnhfp73o4+l@!70p3",
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Defaults to False so a missing env var can never expose debug pages in prod.
+DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host.strip()
+]
+
+# Render injects this automatically — allow the service's public hostname.
+RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+
+# Frontend origin used for CORS and password-reset links.
+FRONTEND_DOMAIN = os.getenv("FRONTEND_DOMAIN")
+
+# Render terminates TLS at its proxy and forwards the original scheme.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 
 # Application definition
@@ -38,7 +57,6 @@ INSTALLED_APPS = [
     # *** Third party packages
     "rest_framework",
     "corsheaders",
-    "debug_toolbar",
     # ***Your apps
     # "users",
     "store",
@@ -83,21 +101,34 @@ AUTH_USER_MODEL = "store.User"
 
 
 
-# ← ADD THIS RIGHT HERE
-CORS_ALLOWED_ORIGINS = [
+# --- CORS / CSRF ---------------------------------------------------------
+CSRF_TRUSTED_ORIGINS = [
     "http://localhost:5173",  # React dev server
+    "http://127.0.0.1:5173",
 ]
+CORS_ALLOWED_ORIGINS = list(CSRF_TRUSTED_ORIGINS)
+if FRONTEND_DOMAIN:
+    CORS_ALLOWED_ORIGINS.append(FRONTEND_DOMAIN)
+    CSRF_TRUSTED_ORIGINS.append(FRONTEND_DOMAIN)
+if RENDER_EXTERNAL_HOSTNAME:
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
+
 MIDDLEWARE = [
-    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves collected static files
+    "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
-    "debug_toolbar.middleware.DebugToolbarMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# Debug toolbar is a development-only tool; keep it out of production.
+if DEBUG:
+    INSTALLED_APPS += ["debug_toolbar"]
+    MIDDLEWARE.insert(1, "debug_toolbar.middleware.DebugToolbarMiddleware")
 
 ROOT_URLCONF = "ecome_backend.urls"
 
@@ -152,7 +183,7 @@ cloudinary.config(
 )
 
 FLW_SECRET_KEY = os.getenv("FLW_SECRET_KEY")
-FRONTEND_DOMAIN = os.getenv("FRONTEND_DOMAIN")  # http://localhost:3000
+# FRONTEND_DOMAIN is read near the top of this file (used by CORS/CSRF).
 
 # Modern Django 6.x Storage Route Mapping
 STORAGES = {
@@ -161,8 +192,8 @@ STORAGES = {
         "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage",
     },
     "staticfiles": {
-        # Keeps local development fast by leaving static files processing local
-        "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        # WhiteNoise serves the collected static files (admin CSS, DRF assets).
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage",
     },
 }
 
