@@ -41,8 +41,10 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 INSTALLED_APPS = [
     # ** Django's built-in apps
     "cloudinary",
-    # used for displaying one-time notifications to users (e.g., success or error messages)
-    "cloudinary_storage",
+    # NOTE: django-cloudinary-storage is installed for its storage backend only.
+    # Its AppConfig shadows Django's collectstatic command and still reads the
+    # removed STATICFILES_STORAGE setting, which crashes on Django 6. So the
+    # package is intentionally NOT listed here; STORAGES below still uses it.
     "django.contrib.admin",
     # Admin interface for managing users, products, orders, etc.
     "django.contrib.auth",
