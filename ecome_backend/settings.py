@@ -18,19 +18,28 @@ SECRET_KEY = os.getenv(
 # Defaults to False so a missing env var can never expose debug pages in prod.
 DEBUG = os.getenv("DJANGO_DEBUG", "False").lower() in ("1", "true", "yes")
 
+def _clean_host(value: str) -> str:
+    """Accept 'https://example.com/' style values and return a bare hostname."""
+    host = value.strip().strip("/")
+    for scheme in ("https://", "http://"):
+        if host.startswith(scheme):
+            host = host[len(scheme) :]
+    return host.split("/")[0]
+
+
 ALLOWED_HOSTS = [
-    host.strip()
+    _clean_host(host)
     for host in os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if host.strip()
+    if _clean_host(host)
 ]
 
 # Render injects this automatically — allow the service's public hostname.
 RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME")
-if RENDER_EXTERNAL_HOSTNAME:
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 # Frontend origin used for CORS and password-reset links.
-FRONTEND_DOMAIN = os.getenv("FRONTEND_DOMAIN")
+FRONTEND_DOMAIN = (os.getenv("FRONTEND_DOMAIN") or "").strip().rstrip("/") or None
 
 # Render terminates TLS at its proxy and forwards the original scheme.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

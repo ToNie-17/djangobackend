@@ -6,12 +6,12 @@ services:
     region: frankfurt
     branch: main
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput && python manage.py migrate --noinput
-    startCommand: gunicorn ecome_backend.wsgi:application
+    startCommand: gunicorn ecome_backend.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
     healthCheckPath: /admin/login/
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
-        value: 3.13.5
+        value: 3.14.10
       - key: DJANGO_DEBUG
         value: "False"
       - key: DJANGO_SECRET_KEY
